@@ -80,7 +80,24 @@ describe('authentication and user management', () => {
       .post('/api/v1/auth/logout')
       .set('Cookie', cookiePair);
     expect(logout.status).toBe(200);
-    expect(logout.headers['set-cookie'][0]).toMatch(/Expires=Thu, 01 Jan 1970/i);
+    expect(logout.headers['set-cookie'][0]).toMatch(
+      /Expires=Thu, 01 Jan 1970/i,
+    );
+  });
+
+  test('logout works without a session and still clears the cookie', async () => {
+    const logout = await request(app).post('/api/v1/auth/logout');
+
+    expect(logout.status).toBe(200);
+    expect(logout.headers['set-cookie'][0]).toMatch(
+      /Expires=Thu, 01 Jan 1970/i,
+    );
+  });
+
+  test('API responses are never cached', async () => {
+    const response = await request(app).get('/api/v1/auth/me');
+
+    expect(response.headers['cache-control']).toBe('no-store');
   });
 
   test('uses a generic login error and locks an account after five failures', async () => {
@@ -96,7 +113,9 @@ describe('authentication and user management', () => {
     });
     expect(unknownEmail.status).toBe(401);
     expect(wrongPassword.status).toBe(401);
-    expect(unknownEmail.body.error.message).toBe(wrongPassword.body.error.message);
+    expect(unknownEmail.body.error.message).toBe(
+      wrongPassword.body.error.message,
+    );
 
     for (let attempt = 1; attempt < 4; attempt += 1) {
       await request(app).post('/api/v1/auth/login').send({

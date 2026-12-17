@@ -3,22 +3,22 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { Button, Input, Modal, Select, Textarea } from "../../components/ui";
 import type { Borrower } from "../borrowers/borrowerApi";
+import { toDateInputValue } from "../../utils/dates";
 import type { Loan, LoanInput } from "./loanApi";
 
 const loanSchema = z.object({
   borrowerId: z.string().min(1, "Choose a borrower"),
   itemName: z.string().trim().min(1, "Enter an item name").max(120),
   category: z.enum(["BOOK", "GADGET", "CLOTHING", "MONEY", "OTHER"]),
-  description: z.string().max(1000).optional(),
+  description: z.string().trim().max(1000, "Description must be at most 1000 characters"),
   lentOn: z.string().min(1, "Choose the date you lent this"),
   dueOn: z.string().min(1, "Choose a due date"),
-}).refine((value) => new Date(value.dueOn) >= new Date(value.lentOn), {
+}).refine((value) => value.dueOn >= value.lentOn, {
   path: ["dueOn"],
   message: "Due date must be on or after the lent date",
 });
 
 type FormValues = z.infer<typeof loanSchema>;
-const dateInput = (value?: string) => value ? new Date(value).toISOString().slice(0, 10) : "";
 
 export function LoanForm({ loan, borrowers, onClose, onSave }: {
   loan?: Loan;
@@ -26,7 +26,7 @@ export function LoanForm({ loan, borrowers, onClose, onSave }: {
   onClose: () => void;
   onSave: (values: LoanInput) => Promise<void>;
 }) {
-  const borrowerValue = typeof loan?.borrowerId === "object" ? loan.borrowerId._id : loan?.borrowerId;
+  const borrowerValue = typeof loan?.borrowerId === "object" ? loan.borrowerId?._id : loan?.borrowerId ?? undefined;
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<FormValues>({
     resolver: zodResolver(loanSchema),
     defaultValues: {
@@ -34,8 +34,8 @@ export function LoanForm({ loan, borrowers, onClose, onSave }: {
       itemName: loan?.itemName ?? "",
       category: loan?.category ?? "BOOK",
       description: loan?.description ?? "",
-      lentOn: dateInput(loan?.lentOn),
-      dueOn: dateInput(loan?.dueOn),
+      lentOn: toDateInputValue(loan?.lentOn),
+      dueOn: toDateInputValue(loan?.dueOn),
     },
   });
 
@@ -43,8 +43,10 @@ export function LoanForm({ loan, borrowers, onClose, onSave }: {
     <Modal title={loan ? "Edit loan" : "Add a loan"} onClose={onClose}>
       <form onSubmit={handleSubmit(async (values) => onSave({
         ...values,
-        lentOn: new Date(`${values.lentOn}T00:00:00`).toISOString(),
-        dueOn: new Date(`${values.dueOn}T00:00:00`).toISOString(),
+        // Date-only strings are interpreted as UTC midnight by the API, so the
+        // day the user picked is the day that is stored and shown.
+        // A blank description clears it on edit and is simply omitted on create.
+        description: values.description === "" ? (loan ? null : undefined) : values.description,
       }))}>
         <Select id="loan-borrower" label="Borrower" error={errors.borrowerId?.message} {...register("borrowerId")}>
           <option value="">Choose a borrower</option>

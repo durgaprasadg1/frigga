@@ -9,9 +9,10 @@ import {
 } from "../components/ui";
 import { useDashboard } from "../features/loans/useLoans";
 import type { Loan } from "../features/loans/loanApi";
+import { formatDate } from "../utils/dates";
 
 function borrowerName(loan: Loan) {
-  return typeof loan.borrowerId === "object" ? loan.borrowerId.name : "Borrower";
+  return loan.borrowerId && typeof loan.borrowerId === "object" ? loan.borrowerId.name : "a deleted borrower";
 }
 
 export default function DashboardPage() {
@@ -42,7 +43,7 @@ export default function DashboardPage() {
                 {query.data.dueSoon.map((loan) => (
                   <div className="due-row" key={loan._id}>
                     <div><strong>{loan.itemName}</strong><span>Borrowed by {borrowerName(loan)}</span></div>
-                    <div className="due-meta"><Badge tone="warning">{loan.category}</Badge><time dateTime={loan.dueOn}>{new Date(loan.dueOn).toLocaleDateString()}</time></div>
+                    <div className="due-meta"><Badge tone="warning">{loan.category}</Badge><time dateTime={loan.dueOn}>{formatDate(loan.dueOn)}</time></div>
                   </div>
                 ))}
               </div>

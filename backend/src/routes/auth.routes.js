@@ -20,8 +20,8 @@ router.post(
   validate(loginSchema),
   asyncHandler(controller.login),
 );
-router.use(authenticate);
+// Logout is public and idempotent so an expired session can still clear its cookie.
 router.post('/logout', controller.logout);
-router.get('/me', asyncHandler(controller.me));
+router.get('/me', authenticate, asyncHandler(controller.me));
 
 module.exports = router;

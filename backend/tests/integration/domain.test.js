@@ -23,15 +23,21 @@ afterAll(async () => {
 });
 
 async function createSession(email = 'domain@example.com') {
-  await request(app).post('/api/v1/auth/register').send({
-    name: 'Domain User',
-    email,
-    password: 'Securepass123',
-  }).expect(201);
-  const login = await request(app).post('/api/v1/auth/login').send({
-    email,
-    password: 'Securepass123',
-  }).expect(200);
+  await request(app)
+    .post('/api/v1/auth/register')
+    .send({
+      name: 'Domain User',
+      email,
+      password: 'Securepass123',
+    })
+    .expect(201);
+  const login = await request(app)
+    .post('/api/v1/auth/login')
+    .send({
+      email,
+      password: 'Securepass123',
+    })
+    .expect(200);
   return {
     userId: login.body.data.id,
     cookie: login.headers['set-cookie'][0].split(';', 1)[0],
@@ -49,7 +55,9 @@ async function createBorrower(cookie, name = 'Alex Borrower') {
 
 function createLoanPayload(borrowerId, index = 0) {
   const lentOn = new Date('2026-01-01T00:00:00.000Z');
-  const dueOn = new Date(`2026-01-${String(index + 2).padStart(2, '0')}T00:00:00.000Z`);
+  const dueOn = new Date(
+    `2026-01-${String(index + 2).padStart(2, '0')}T00:00:00.000Z`,
+  );
   return {
     borrowerId,
     itemName: `Book ${index}`,
@@ -69,7 +77,12 @@ describe('borrower, loan, and dashboard APIs', () => {
       .set('Cookie', cookie)
       .expect(200);
     expect(listed.body.data).toHaveLength(1);
-    expect(listed.body.meta).toEqual({ page: 1, limit: 10, total: 1, totalPages: 1 });
+    expect(listed.body.meta).toEqual({
+      page: 1,
+      limit: 10,
+      total: 1,
+      totalPages: 1,
+    });
 
     const fetched = await request(app)
       .get(`/api/v1/borrowers/${borrower._id}`)
@@ -105,6 +118,35 @@ describe('borrower, loan, and dashboard APIs', () => {
       .expect(200);
   });
 
+  test('accepts blank optional borrower fields and clears them on update', async () => {
+    const { cookie } = await createSession();
+
+    const created = await request(app)
+      .post('/api/v1/borrowers')
+      .set('Cookie', cookie)
+      .send({ name: 'Blank Fields', phone: '123', email: '', notes: '' })
+      .expect(201);
+    expect(created.body.data.email).toBeUndefined();
+
+    const cleared = await request(app)
+      .patch(`/api/v1/borrowers/${created.body.data._id}`)
+      .set('Cookie', cookie)
+      .send({ phone: '' })
+      .expect(200);
+    expect(cleared.body.data.phone).toBeUndefined();
+  });
+
+  test('rejects loan dates that are not ISO formatted', async () => {
+    const { cookie } = await createSession();
+    const borrower = await createBorrower(cookie);
+
+    await request(app)
+      .post('/api/v1/loans')
+      .set('Cookie', cookie)
+      .send({ ...createLoanPayload(borrower._id), lentOn: 'yesterday' })
+      .expect(400);
+  });
+
   test('supports loan CRUD, status/search filters, and 25-record pagination', async () => {
     const { cookie, userId } = await createSession();
     const borrower = await createBorrower(cookie);
@@ -119,7 +161,12 @@ describe('borrower, loan, and dashboard APIs', () => {
       .set('Cookie', cookie)
       .expect(200);
     expect(firstPage.body.data).toHaveLength(10);
-    expect(firstPage.body.meta).toEqual({ page: 1, limit: 10, total: 25, totalPages: 3 });
+    expect(firstPage.body.meta).toEqual({
+      page: 1,
+      limit: 10,
+      total: 25,
+      totalPages: 3,
+    });
 
     const thirdPage = await request(app)
       .get('/api/v1/loans?page=3')
@@ -222,11 +269,11 @@ describe('borrower, loan, and dashboard APIs', () => {
       .expect(400);
 
     const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    today.setUTCHours(0, 0, 0, 0);
     const dueSoon = new Date(today);
-    dueSoon.setDate(dueSoon.getDate() + 2);
+    dueSoon.setUTCDate(dueSoon.getUTCDate() + 2);
     const overdue = new Date(today);
-    overdue.setDate(overdue.getDate() - 2);
+    overdue.setUTCDate(overdue.getUTCDate() - 2);
     await Loan.insertMany([
       {
         ...createLoanPayload(borrower._id),
@@ -258,13 +305,17 @@ describe('borrower, loan, and dashboard APIs', () => {
       overdue: 1,
       returned: 1,
     });
-    expect(dashboard.body.data.dueSoon.map((loan) => loan.itemName)).toContain('Due Soon');
+    expect(dashboard.body.data.dueSoon.map((loan) => loan.itemName)).toContain(
+      'Due Soon',
+    );
 
     const overdueFilter = await request(app)
       .get('/api/v1/loans?status=OVERDUE')
       .set('Cookie', cookie)
       .expect(200);
-    expect(overdueFilter.body.data.map((loan) => loan.itemName)).toEqual(['Overdue']);
+    expect(overdueFilter.body.data.map((loan) => loan.itemName)).toEqual([
+      'Overdue',
+    ]);
   });
 
   test('requires authentication on every protected endpoint', async () => {
@@ -284,7 +335,9 @@ describe('borrower, loan, and dashboard APIs', () => {
       () => request(app).post('/api/v1/loans/000000000000000000000000/return'),
       () => request(app).get('/api/v1/dashboard'),
     ];
-    const responses = await Promise.all(protectedRequests.map((send) => send()));
+    const responses = await Promise.all(
+      protectedRequests.map((send) => send()),
+    );
     expect(responses.every((response) => response.status === 401)).toBe(true);
   });
 });

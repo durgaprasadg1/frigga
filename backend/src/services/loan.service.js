@@ -58,19 +58,26 @@ class LoanService {
       throw new AppError(404, 'LOAN_NOT_FOUND', 'Loan was not found');
     }
     if (loan.status !== 'ACTIVE') {
-      throw new AppError(409, 'LOAN_ALREADY_RETURNED', 'Returned loans cannot be updated');
+      throw new AppError(
+        409,
+        'LOAN_ALREADY_RETURNED',
+        'Returned loans cannot be updated',
+      );
     }
 
     if (data.borrowerId) {
       await this.assertBorrowerOwned(userId, data.borrowerId);
     }
-    const lentOn = data.lentOn || loan.lentOn;
-    const dueOn = data.dueOn || loan.dueOn;
-    this.assertDateRange(lentOn, dueOn);
+    this.assertDateRange(data.lentOn || loan.lentOn, data.dueOn || loan.dueOn);
 
     const updated = await this.loanRepository.update(userId, loanId, data);
     if (!updated) {
-      throw new AppError(404, 'LOAN_NOT_FOUND', 'Loan was not found');
+      // Deleted or returned by a concurrent request after the read above.
+      throw new AppError(
+        409,
+        'LOAN_CHANGED',
+        'Loan was modified by another request',
+      );
     }
     return updated;
   }
@@ -84,7 +91,11 @@ class LoanService {
     if (!existing) {
       throw new AppError(404, 'LOAN_NOT_FOUND', 'Loan was not found');
     }
-    throw new AppError(409, 'LOAN_ALREADY_RETURNED', 'Loan has already been returned');
+    throw new AppError(
+      409,
+      'LOAN_ALREADY_RETURNED',
+      'Loan has already been returned',
+    );
   }
 
   async delete(userId, loanId) {

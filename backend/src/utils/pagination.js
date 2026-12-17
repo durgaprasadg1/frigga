@@ -9,7 +9,11 @@ function getPagination(page = DEFAULT_PAGE, limit = DEFAULT_LIMIT) {
   if (!Number.isSafeInteger(parsedPage) || parsedPage < 1) {
     throw new RangeError('page must be a positive integer');
   }
-  if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > MAX_LIMIT) {
+  if (
+    !Number.isInteger(parsedLimit) ||
+    parsedLimit < 1 ||
+    parsedLimit > MAX_LIMIT
+  ) {
     throw new RangeError(`limit must be an integer between 1 and ${MAX_LIMIT}`);
   }
 

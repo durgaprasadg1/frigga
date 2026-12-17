@@ -19,7 +19,9 @@ describe('pagination and search utilities', () => {
       totalPages: 3,
     });
     expect(() => getPagination(1, 51)).toThrow(RangeError);
-    expect(() => getPagination(Number.MAX_SAFE_INTEGER + 1, 10)).toThrow(RangeError);
+    expect(() => getPagination(Number.MAX_SAFE_INTEGER + 1, 10)).toThrow(
+      RangeError,
+    );
   });
 
   test('escapes regex metacharacters in user search strings', () => {
@@ -30,16 +32,15 @@ describe('pagination and search utilities', () => {
 });
 
 describe('loan repository status filters', () => {
-  test('translates overdue into active loans due before local start of today', () => {
-    const now = new Date('2026-03-19T15:45:00');
+  test('translates overdue into active loans due before the start of today (UTC)', () => {
+    const now = new Date('2026-03-19T15:45:00Z');
     const filter = getLoanFilter('owner-id', { status: 'OVERDUE' }, now);
 
     expect(filter).toMatchObject({
       userId: 'owner-id',
       status: 'ACTIVE',
     });
-    expect(filter.dueOn.$lt.getHours()).toBe(0);
-    expect(filter.dueOn.$lt.getMinutes()).toBe(0);
+    expect(filter.dueOn.$lt.toISOString()).toBe('2026-03-19T00:00:00.000Z');
   });
 });
 
@@ -80,7 +81,9 @@ describe('domain service rules', () => {
     };
     const service = new BorrowerService(borrowerRepository, loanRepository);
 
-    await expect(service.delete('owner-id', 'borrower-id')).rejects.toMatchObject({
+    await expect(
+      service.delete('owner-id', 'borrower-id'),
+    ).rejects.toMatchObject({
       statusCode: 409,
       code: 'BORROWER_HAS_ACTIVE_LOANS',
     });
@@ -90,16 +93,22 @@ describe('domain service rules', () => {
   test('rejects a second return and does not expose another user loan', async () => {
     const loanRepository = {
       markReturned: jest.fn().mockResolvedValue(null),
-      findById: jest.fn().mockResolvedValueOnce({ _id: 'loan-id', status: 'RETURNED' })
+      findById: jest
+        .fn()
+        .mockResolvedValueOnce({ _id: 'loan-id', status: 'RETURNED' })
         .mockResolvedValueOnce(null),
     };
     const service = new LoanService(loanRepository, {});
 
-    await expect(service.markReturned('owner-id', 'loan-id')).rejects.toMatchObject({
+    await expect(
+      service.markReturned('owner-id', 'loan-id'),
+    ).rejects.toMatchObject({
       statusCode: 409,
       code: 'LOAN_ALREADY_RETURNED',
     });
-    await expect(service.markReturned('other-user', 'loan-id')).rejects.toMatchObject({
+    await expect(
+      service.markReturned('other-user', 'loan-id'),
+    ).rejects.toMatchObject({
       statusCode: 404,
       code: 'LOAN_NOT_FOUND',
     });
@@ -115,7 +124,7 @@ describe('domain service rules', () => {
       listDueSoon: jest.fn().mockResolvedValue([]),
     };
     const service = new DashboardService(loanRepository);
-    const now = new Date('2026-03-19T15:45:00');
+    const now = new Date('2026-03-19T15:45:00Z');
 
     await expect(service.getSummary('owner-id', now)).resolves.toMatchObject({
       active: 3,
@@ -126,7 +135,65 @@ describe('domain service rules', () => {
     const [userId, startOfToday, sevenDaysFromToday] =
       loanRepository.listDueSoon.mock.calls[0];
     expect(userId).toBe('owner-id');
-    expect(startOfToday.getHours()).toBe(0);
-    expect(sevenDaysFromToday.getDate()).toBe(26);
+    expect(startOfToday.toISOString()).toBe('2026-03-19T00:00:00.000Z');
+    expect(sevenDaysFromToday.toISOString()).toBe('2026-03-26T23:59:59.999Z');
+  });
+});
+
+describe('update operators', () => {
+  const { buildUpdateOps } = require('../../src/utils/updateOps');
+
+  test('sets values, unsets nulls and ignores undefined', () => {
+    expect(
+      buildUpdateOps({ name: 'A', phone: null, notes: undefined }),
+    ).toEqual({
+      $set: { name: 'A' },
+      $unset: { phone: 1 },
+    });
+  });
+});
+
+describe('request validators', () => {
+  const {
+    createBorrowerSchema,
+    updateBorrowerSchema,
+  } = require('../../src/validators/borrower.schema');
+  const { createLoanSchema } = require('../../src/validators/loan.schema');
+  const id = '507f1f77bcf86cd799439011';
+
+  test('treats blank optional borrower fields as not provided on create', () => {
+    const result = createBorrowerSchema.parse({
+      name: 'Sam',
+      phone: '',
+      email: '',
+      notes: '',
+    });
+    expect(result).toEqual({ name: 'Sam' });
+  });
+
+  test('blank optional borrower fields clear the value on update', () => {
+    expect(updateBorrowerSchema.parse({ email: '' })).toEqual({ email: null });
+    expect(updateBorrowerSchema.safeParse({}).success).toBe(false);
+  });
+
+  test('only accepts ISO dates and enforces due >= lent', () => {
+    const base = { borrowerId: id, itemName: 'Book', category: 'BOOK' };
+    expect(
+      createLoanSchema.safeParse({
+        ...base,
+        lentOn: '2026-01-02',
+        dueOn: '2026-01-01',
+      }).success,
+    ).toBe(false);
+    expect(
+      createLoanSchema.safeParse({ ...base, lentOn: '1', dueOn: '2026-01-01' })
+        .success,
+    ).toBe(false);
+    const ok = createLoanSchema.parse({
+      ...base,
+      lentOn: '2026-01-01',
+      dueOn: '2026-01-05',
+    });
+    expect(ok.dueOn.toISOString()).toBe('2026-01-05T00:00:00.000Z');
   });
 });

@@ -1,5 +1,5 @@
 const Borrower = require('../models/Borrower');
-const { escapeRegex } = require('../utils');
+const { escapeRegex, buildUpdateOps } = require('../utils');
 
 class BorrowerRepository {
   async create(userId, data) {
@@ -17,7 +17,11 @@ class BorrowerRepository {
     }
 
     const [items, total] = await Promise.all([
-      Borrower.find(filter).sort({ name: 1, _id: 1 }).skip(skip).limit(limit).exec(),
+      Borrower.find(filter)
+        .sort({ name: 1, _id: 1 })
+        .skip(skip)
+        .limit(limit)
+        .exec(),
       Borrower.countDocuments(filter).exec(),
     ]);
     return { items, total };
@@ -26,7 +30,7 @@ class BorrowerRepository {
   async update(userId, borrowerId, data) {
     return Borrower.findOneAndUpdate(
       { _id: borrowerId, userId },
-      { $set: data },
+      buildUpdateOps(data),
       { new: true, runValidators: true },
     ).exec();
   }

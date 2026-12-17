@@ -20,6 +20,9 @@ const envSchema = z.object({
     .positive()
     .default(15 * 60 * 1000),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
+  // Number of reverse proxies in front of the API (0 = none). Needed so the
+  // rate limiter sees the real client IP instead of the proxy's.
+  TRUST_PROXY: z.coerce.number().int().min(0).default(0),
 });
 
 const result = envSchema.safeParse(process.env);

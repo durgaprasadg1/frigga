@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import {
@@ -12,31 +12,14 @@ import {
   Table,
   TableSkeleton,
 } from "../components/ui";
-import { BorrowerForm } from "../features/borrowers/BorrowerForm";
+import { BorrowerForm, type BorrowerFormValues } from "../features/borrowers/BorrowerForm";
 import type { Borrower } from "../features/borrowers/borrowerApi";
 import { useBorrowerMutations, useBorrowers } from "../features/borrowers/useBorrowers";
+import { useDebounce } from "../hooks/useDebounce";
 import { notify } from "../lib/notify";
 
-function getErrorMessage(error: unknown) {
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "response" in error &&
-    typeof error.response === "object" &&
-    error.response !== null &&
-    "data" in error.response &&
-    typeof error.response.data === "object" &&
-    error.response.data !== null &&
-    "error" in error.response.data &&
-    typeof error.response.data.error === "object" &&
-    error.response.data.error !== null &&
-    "code" in error.response.data.error &&
-    error.response.data.error.code === "BORROWER_HAS_ACTIVE_LOANS"
-  ) {
-    return "This borrower still has active loans. Mark them returned before deleting the borrower.";
-  }
-  return "Could not delete borrower. Please try again.";
-}
+const blankToNull = (value: string) => (value.trim() === "" ? null : value);
+const blankToUndefined = (value: string) => (value.trim() === "" ? undefined : value);
 
 export default function BorrowersPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -49,21 +32,51 @@ export default function BorrowersPage() {
   const query = useBorrowers(page, q);
   const mutations = useBorrowerMutations();
 
-  function updateSearch(value: string) {
-    setSearchValue(value);
-    setSearchParams(value ? { q: value, page: "1" } : {});
-  }
+  const debouncedSearch = useDebounce(searchValue.trim());
 
-  async function saveBorrower(values: Omit<Borrower, "_id">) {
-    if (editing) {
-      await mutations.update.mutateAsync({ ...editing, ...values });
-      notify.success("Borrower updated.");
-    } else {
-      await mutations.create.mutateAsync(values);
-      notify.success("Borrower added.");
-    }
+  // Push the debounced search into the URL (resetting to page 1) so the table
+  // is not re-queried on every keystroke.
+  useEffect(() => {
+    setSearchParams(
+      (previous) => {
+        if ((previous.get("q") ?? "") === debouncedSearch) return previous;
+        return debouncedSearch ? new URLSearchParams({ q: debouncedSearch, page: "1" }) : new URLSearchParams();
+      },
+      { replace: true },
+    );
+  }, [debouncedSearch, setSearchParams]);
+
+  function closeForm() {
     setAdding(false);
     setEditing(null);
+  }
+
+  // The API client already shows an error toast; here we only keep the dialog
+  // open on failure so the user can correct the form.
+  async function saveBorrower(values: BorrowerFormValues) {
+    try {
+      if (editing) {
+        await mutations.update.mutateAsync({
+          _id: editing._id,
+          name: values.name,
+          phone: blankToNull(values.phone),
+          email: blankToNull(values.email),
+          notes: blankToNull(values.notes),
+        });
+        notify.success("Borrower updated.");
+      } else {
+        await mutations.create.mutateAsync({
+          name: values.name,
+          phone: blankToUndefined(values.phone),
+          email: blankToUndefined(values.email),
+          notes: blankToUndefined(values.notes),
+        });
+        notify.success("Borrower added.");
+      }
+      closeForm();
+    } catch {
+      // handled by the API client
+    }
   }
 
   async function confirmDelete() {
@@ -72,8 +85,8 @@ export default function BorrowersPage() {
       await mutations.remove.mutateAsync(deleting._id);
       notify.success("Borrower deleted.");
       setDeleting(null);
-    } catch (error) {
-      notify.error(getErrorMessage(error));
+    } catch {
+      setDeleting(null);
     }
   }
 
@@ -91,7 +104,7 @@ export default function BorrowersPage() {
         <div className="list-toolbar">
           <div className="search-field">
             <Search size={18} aria-hidden="true" />
-            <Input id="borrower-search" label="Search borrowers" value={searchValue} onChange={(event) => updateSearch(event.target.value)} placeholder="Find by name" />
+            <Input id="borrower-search" label="Search borrowers" value={searchValue} onChange={(event) => setSearchValue(event.target.value)} placeholder="Find by name" />
           </div>
           {meta && <span className="result-count">{meta.total} {meta.total === 1 ? "borrower" : "borrowers"}</span>}
         </div>
@@ -119,7 +132,7 @@ export default function BorrowersPage() {
           </>
         )}
       </Card>
-      {(adding || editing) && <BorrowerForm borrower={editing ?? undefined} onClose={() => { setAdding(false); setEditing(null); }} onSave={saveBorrower} />}
+      {(adding || editing) && <BorrowerForm borrower={editing ?? undefined} onClose={closeForm} onSave={saveBorrower} />}
       {deleting && <ConfirmDialog title="Delete borrower?" message={`Delete ${deleting.name}? This cannot be undone. Borrowers with active loans cannot be deleted.`} confirmLabel={mutations.remove.isPending ? "Deleting…" : "Delete borrower"} onCancel={() => setDeleting(null)} onConfirm={() => void confirmDelete()} />}
     </>
   );

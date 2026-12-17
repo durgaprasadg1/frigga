@@ -1,3 +1,17 @@
+# Secrets
 .env
-node_modules/
+.env.*
+!.env.example
 
+# Dependencies and build output
+node_modules/
+dist/
+build/
+coverage/
+.react-router/
+
+# Logs and OS/editor files
+*.log
+.DS_Store
+.idea/
+.vscode/

@@ -1,8 +1,14 @@
 const AppError = require('../utils/AppError');
 const defaultPassword = require('../utils/password');
 const defaultToken = require('../utils/token');
+const { MAX_FAILED_LOGINS } = require('../config/security');
 
 const GENERIC_LOGIN_ERROR = 'Invalid email or password';
+// A valid bcrypt hash of a throw-away value. Comparing against it when the email
+// is unknown keeps response time similar to a wrong password, so attackers cannot
+// tell which emails are registered by timing.
+const DUMMY_HASH =
+  '$2a$12$HptjDqm.xfadvsKY8WHveuXBT.RhUcuPvIsirtMdfyf9AfJZ6066y';
 
 function publicUser(user) {
   return {
@@ -15,7 +21,11 @@ function publicUser(user) {
 }
 
 class AuthService {
-  constructor(userRepository, password = defaultPassword, token = defaultToken) {
+  constructor(
+    userRepository,
+    password = defaultPassword,
+    token = defaultToken,
+  ) {
     this.userRepository = userRepository;
     this.password = password;
     this.token = token;
@@ -32,26 +42,49 @@ class AuthService {
       return publicUser(user);
     } catch (error) {
       if (error.code === 11000) {
-        throw new AppError(409, 'EMAIL_ALREADY_EXISTS', 'An account with this email already exists');
+        throw new AppError(
+          409,
+          'EMAIL_ALREADY_EXISTS',
+          'An account with this email already exists',
+        );
       }
       throw error;
     }
   }
 
   async login({ email, password }) {
-    const user = await this.userRepository.findByEmail(email.trim().toLowerCase());
+    const user = await this.userRepository.findByEmail(
+      email.trim().toLowerCase(),
+    );
     if (!user) {
+      await this.password.comparePassword(password, DUMMY_HASH);
       throw new AppError(401, 'INVALID_CREDENTIALS', GENERIC_LOGIN_ERROR);
     }
-    if (user.lockUntil && user.lockUntil.getTime() > Date.now()) {
-      throw new AppError(423, 'ACCOUNT_LOCKED', 'Too many failed attempts; try again later');
+    if (user.lockUntil) {
+      if (user.lockUntil.getTime() > Date.now()) {
+        throw new AppError(
+          423,
+          'ACCOUNT_LOCKED',
+          'Too many failed attempts; try again later',
+        );
+      }
+      // The lock has expired: start counting from zero again.
+      await this.userRepository.resetFailedLogins(user._id);
+      user.failedLoginAttempts = 0;
     }
 
-    const matches = await this.password.comparePassword(password, user.passwordHash);
+    const matches = await this.password.comparePassword(
+      password,
+      user.passwordHash,
+    );
     if (!matches) {
       const updatedUser = await this.userRepository.recordFailedLogin(user._id);
-      if (updatedUser && updatedUser.failedLoginAttempts >= 5) {
-        throw new AppError(423, 'ACCOUNT_LOCKED', 'Too many failed attempts; try again later');
+      if (updatedUser && updatedUser.failedLoginAttempts >= MAX_FAILED_LOGINS) {
+        throw new AppError(
+          423,
+          'ACCOUNT_LOCKED',
+          'Too many failed attempts; try again later',
+        );
       }
       throw new AppError(401, 'INVALID_CREDENTIALS', GENERIC_LOGIN_ERROR);
     }

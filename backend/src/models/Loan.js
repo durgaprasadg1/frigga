@@ -17,7 +17,12 @@ const loanSchema = new mongoose.Schema(
     },
     itemName: { type: String, required: true, trim: true, maxlength: 120 },
     category: { type: String, enum: CATEGORIES, required: true },
-    description: { type: String, trim: true, maxlength: 1000, default: undefined },
+    description: {
+      type: String,
+      trim: true,
+      maxlength: 1000,
+      default: undefined,
+    },
     lentOn: { type: Date, required: true },
     dueOn: { type: Date, required: true },
     returnedOn: { type: Date, default: undefined },

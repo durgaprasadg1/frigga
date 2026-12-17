@@ -1,18 +1,23 @@
 const { z } = require('zod');
 const { CATEGORIES } = require('../models/Loan');
-const { objectIdSchema, paginationQuerySchema } = require('./common.schema');
+const {
+  objectIdSchema,
+  dateSchema,
+  optionalText,
+  clearableText,
+  paginationQuerySchema,
+} = require('./common.schema');
 
-const loanFields = {
+const baseFields = {
   borrowerId: objectIdSchema,
   itemName: z.string().trim().min(1).max(120),
   category: z.enum(CATEGORIES),
-  description: z.string().trim().max(1000).optional(),
-  lentOn: z.coerce.date(),
-  dueOn: z.coerce.date(),
+  lentOn: dateSchema,
+  dueOn: dateSchema,
 };
 
 const createLoanSchema = z
-  .object(loanFields)
+  .object({ ...baseFields, description: optionalText(1000) })
   .strict()
   .refine((value) => value.dueOn >= value.lentOn, {
     path: ['dueOn'],
@@ -21,17 +26,20 @@ const createLoanSchema = z
 
 const updateLoanSchema = z
   .object({
-    borrowerId: loanFields.borrowerId.optional(),
-    itemName: loanFields.itemName.optional(),
-    category: loanFields.category.optional(),
-    description: loanFields.description,
-    lentOn: loanFields.lentOn.optional(),
-    dueOn: loanFields.dueOn.optional(),
+    borrowerId: baseFields.borrowerId.optional(),
+    itemName: baseFields.itemName.optional(),
+    category: baseFields.category.optional(),
+    description: clearableText(1000),
+    lentOn: baseFields.lentOn.optional(),
+    dueOn: baseFields.dueOn.optional(),
   })
   .strict()
-  .refine((value) => Object.keys(value).length > 0, {
-    message: 'At least one field must be provided',
-  });
+  .refine(
+    (value) => Object.values(value).some((field) => field !== undefined),
+    {
+      message: 'At least one field must be provided',
+    },
+  );
 
 const loanIdSchema = z.object({ id: objectIdSchema }).strict();
 const listLoansSchema = paginationQuerySchema

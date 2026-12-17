@@ -1,8 +1,5 @@
 const AppError = require('../utils/AppError');
-const {
-  getPagination,
-  getPaginationMeta,
-} = require('../utils/pagination');
+const { getPagination, getPaginationMeta } = require('../utils/pagination');
 
 class BorrowerService {
   constructor(borrowerRepository, loanRepository) {
@@ -35,7 +32,11 @@ class BorrowerService {
   }
 
   async update(userId, borrowerId, data) {
-    const borrower = await this.borrowerRepository.update(userId, borrowerId, data);
+    const borrower = await this.borrowerRepository.update(
+      userId,
+      borrowerId,
+      data,
+    );
     if (!borrower) {
       throw new AppError(404, 'BORROWER_NOT_FOUND', 'Borrower was not found');
     }

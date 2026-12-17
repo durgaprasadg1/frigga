@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import BorrowersPage from "./borrowers";
 import LoansPage from "./loans";
 
@@ -53,19 +53,6 @@ function renderPage(page: ReactNode, url = "/") {
   );
 }
 
-beforeAll(() => {
-  if (!HTMLDialogElement.prototype.showModal) {
-    HTMLDialogElement.prototype.showModal = function showModal() {
-      this.setAttribute("open", "");
-    };
-  }
-  if (!HTMLDialogElement.prototype.close) {
-    HTMLDialogElement.prototype.close = function close() {
-      this.removeAttribute("open");
-    };
-  }
-});
-
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.fetchBorrowers.mockResolvedValue({
@@ -100,9 +87,13 @@ describe("borrower management", () => {
     await user.type(screen.getByLabelText("Name"), "Sam Borrower");
     await user.click(screen.getByRole("button", { name: "Save borrower" }));
 
-    await waitFor(() => expect(mocks.createBorrower.mock.calls[0]?.[0]).toEqual(
-      expect.objectContaining({ name: "Sam Borrower" }),
-    ));
+    // Blank optional fields must be omitted, not sent as empty strings.
+    await waitFor(() => expect(mocks.createBorrower.mock.calls[0]?.[0]).toEqual({
+      name: "Sam Borrower",
+      phone: undefined,
+      email: undefined,
+      notes: undefined,
+    }));
     expect(mocks.success).toHaveBeenCalledWith("Borrower added.");
   });
 });

@@ -8,8 +8,13 @@ mongoose.set('strictQuery', true);
 async function connectDatabase() {
   await mongoose.connect(env.MONGODB_URI, {
     serverSelectionTimeoutMS: 5000,
-    autoIndex: env.NODE_ENV !== 'production',
   });
+
+  // Make sure every index exists before serving traffic. In particular the
+  // unique email index is what actually prevents duplicate accounts.
+  await Promise.all(
+    Object.values(mongoose.models).map((model) => model.init()),
+  );
   logger.info('Connected to MongoDB');
 }
 

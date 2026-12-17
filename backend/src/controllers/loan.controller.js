@@ -2,7 +2,11 @@ const { loanService } = require('../container');
 const { sendData } = require('../utils/responses');
 
 async function create(req, res) {
-  return sendData(res, await loanService.create(req.user.userId, req.body), 201);
+  return sendData(
+    res,
+    await loanService.create(req.user.userId, req.body),
+    201,
+  );
 }
 
 async function list(req, res) {
@@ -29,7 +33,10 @@ async function markReturned(req, res) {
 }
 
 async function remove(req, res) {
-  return sendData(res, await loanService.delete(req.user.userId, req.params.id));
+  return sendData(
+    res,
+    await loanService.delete(req.user.userId, req.params.id),
+  );
 }
 
 module.exports = { create, list, get, update, markReturned, remove };

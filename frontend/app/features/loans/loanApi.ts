@@ -1,11 +1,12 @@
 import apiClient from "../../lib/apiClient";
-import type { PageMeta } from "../borrowers/borrowerApi";
+import { PAGE_SIZE, type PageMeta } from "../../lib/pagination";
 
 export type LoanStatus = "ACTIVE" | "RETURNED";
 export type LoanCategory = "BOOK" | "GADGET" | "CLOTHING" | "MONEY" | "OTHER";
 export type Loan = {
   _id: string;
-  borrowerId: { _id: string; name: string } | string;
+  // null when the borrower was deleted after the loan was returned
+  borrowerId: { _id: string; name: string } | string | null;
   itemName: string;
   category: LoanCategory;
   description?: string;
@@ -19,7 +20,9 @@ export type LoanInput = {
   borrowerId: string;
   itemName: string;
   category: LoanCategory;
-  description?: string;
+  /** On update, `null` clears the description. */
+  description?: string | null;
+  /** Date-only strings (YYYY-MM-DD); the API stores them as UTC midnight. */
   lentOn: string;
   dueOn: string;
 };
@@ -32,7 +35,7 @@ export async function fetchLoans(params: {
   status: string;
 }) {
   const response = await apiClient.get<ApiResponse<Loan[]>>("/loans", {
-    params: { ...params, limit: 10 },
+    params: { ...params, limit: PAGE_SIZE },
   });
   return { items: response.data.data, meta: response.data.meta };
 }

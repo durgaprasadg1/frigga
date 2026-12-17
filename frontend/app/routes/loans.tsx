@@ -14,15 +14,15 @@ import {
   Table,
   TableSkeleton,
 } from "../components/ui";
-import { useBorrowers } from "../features/borrowers/useBorrowers";
+import { useBorrowerOptions } from "../features/borrowers/useBorrowers";
 import type { Loan, LoanInput } from "../features/loans/loanApi";
 import { LoanForm } from "../features/loans/LoanForm";
 import { useLoanMutations, useLoans } from "../features/loans/useLoans";
 import { useDebounce } from "../hooks/useDebounce";
 import { notify } from "../lib/notify";
+import { formatDate, isOverdue } from "../utils/dates";
 
 type StatusFilter = "" | "ACTIVE" | "OVERDUE" | "RETURNED";
-const dateLabel = (value: string) => new Date(value).toLocaleDateString();
 
 export default function LoansPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -30,51 +30,76 @@ export default function LoansPage() {
   const status = (searchParams.get("status") || "") as StatusFilter;
   const urlQuery = searchParams.get("q") || "";
   const [searchValue, setSearchValue] = useState(urlQuery);
-  const debouncedSearch = useDebounce(searchValue);
+  const debouncedSearch = useDebounce(searchValue.trim());
   const [editing, setEditing] = useState<Loan | null>(null);
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<Loan | null>(null);
   const query = useLoans(page, urlQuery, status);
-  const borrowerQuery = useBorrowers(1, "");
+  const borrowerQuery = useBorrowerOptions();
   const mutations = useLoanMutations();
 
+  // Push the debounced search into the URL (resetting to page 1). Using the
+  // functional form keeps the current status filter without re-running when it changes.
   useEffect(() => {
-    if (debouncedSearch !== urlQuery) {
-      setSearchParams({
-        ...(debouncedSearch ? { q: debouncedSearch } : {}),
-        ...(status ? { status } : {}),
-        page: "1",
-      });
-    }
-  }, [debouncedSearch, urlQuery, status, setSearchParams]);
+    setSearchParams(
+      (previous) => {
+        if ((previous.get("q") ?? "") === debouncedSearch) return previous;
+        const next = new URLSearchParams(previous);
+        if (debouncedSearch) next.set("q", debouncedSearch);
+        else next.delete("q");
+        next.set("page", "1");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [debouncedSearch, setSearchParams]);
 
-  async function saveLoan(values: LoanInput) {
-    if (editing) {
-      await mutations.update.mutateAsync({ ...values, id: editing._id });
-      notify.success("Loan updated.");
-    } else {
-      await mutations.create.mutateAsync(values);
-      notify.success("Loan added.");
-    }
+  function closeForm() {
     setAdding(false);
     setEditing(null);
   }
 
+  // Failures are already reported by the API client; we only need to keep
+  // dialogs open (or do nothing) when a request fails.
+  async function saveLoan(values: LoanInput) {
+    try {
+      if (editing) {
+        await mutations.update.mutateAsync({ ...values, id: editing._id });
+        notify.success("Loan updated.");
+      } else {
+        await mutations.create.mutateAsync(values);
+        notify.success("Loan added.");
+      }
+      closeForm();
+    } catch {
+      // handled by the API client
+    }
+  }
+
   async function confirmDelete() {
     if (!deleting) return;
-    await mutations.remove.mutateAsync(deleting._id);
-    notify.success("Loan deleted.");
-    setDeleting(null);
+    try {
+      await mutations.remove.mutateAsync(deleting._id);
+      notify.success("Loan deleted.");
+    } catch {
+      // handled by the API client
+    } finally {
+      setDeleting(null);
+    }
   }
 
   async function markReturned(loan: Loan) {
-    await mutations.returnLoan.mutateAsync(loan._id);
-    notify.success("Loan marked as returned.");
+    try {
+      await mutations.returnLoan.mutateAsync(loan._id);
+      notify.success("Loan marked as returned.");
+    } catch {
+      // handled by the API client
+    }
   }
 
   const loans = query.data?.items ?? [];
   const meta = query.data?.meta;
-  const borrowers = borrowerQuery.data?.items ?? [];
+  const borrowers = borrowerQuery.data ?? [];
   const canCreate = borrowers.length > 0;
 
   return (
@@ -111,14 +136,15 @@ export default function LoansPage() {
               <thead><tr><th>Item</th><th>Borrower</th><th>Due</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
                 {loans.map((loan) => {
-                  const isOverdue = loan.status === "ACTIVE" && new Date(loan.dueOn).getTime() < new Date(new Date().setHours(0, 0, 0, 0)).getTime();
-                  const borrowerName = typeof loan.borrowerId === "object" ? loan.borrowerId.name : "—";
+                  const overdue = isOverdue(loan);
+                  // borrowerId is null when the borrower was deleted after the loan was returned.
+                  const borrowerName = loan.borrowerId && typeof loan.borrowerId === "object" ? loan.borrowerId.name : "Deleted borrower";
                   return (
                     <tr key={loan._id}>
                       <td><span className="item-name">{loan.itemName}</span><small className="item-category">{loan.category.toLowerCase()}</small></td>
                       <td>{borrowerName}</td>
-                      <td>{dateLabel(loan.dueOn)}</td>
-                      <td><Badge tone={isOverdue ? "overdue" : loan.status === "RETURNED" ? "returned" : "active"}>{isOverdue ? "Overdue" : loan.status === "RETURNED" ? "Returned" : "Active"}</Badge></td>
+                      <td>{formatDate(loan.dueOn)}</td>
+                      <td><Badge tone={overdue ? "overdue" : loan.status === "RETURNED" ? "returned" : "active"}>{overdue ? "Overdue" : loan.status === "RETURNED" ? "Returned" : "Active"}</Badge></td>
                       <td className="table-actions">
                         {loan.status === "ACTIVE" && <Button variant="secondary" onClick={() => void markReturned(loan)}>Mark returned</Button>}
                         {loan.status === "ACTIVE" && <Button variant="secondary" aria-label={`Edit ${loan.itemName}`} onClick={() => setEditing(loan)}><Pencil size={16} /> Edit</Button>}
@@ -133,7 +159,7 @@ export default function LoansPage() {
           </>
         )}
       </Card>
-      {(adding || editing) && <LoanForm loan={editing ?? undefined} borrowers={borrowers} onClose={() => { setAdding(false); setEditing(null); }} onSave={saveLoan} />}
+      {(adding || editing) && <LoanForm loan={editing ?? undefined} borrowers={borrowers} onClose={closeForm} onSave={saveLoan} />}
       {deleting && <ConfirmDialog title="Delete loan?" message={`Delete the loan for ${deleting.itemName}? This cannot be undone.`} confirmLabel={mutations.remove.isPending ? "Deleting…" : "Delete loan"} onCancel={() => setDeleting(null)} onConfirm={() => void confirmDelete()} />}
     </>
   );

@@ -1,8 +1,12 @@
 const mongoose = require('mongoose');
 const Loan = require('../models/Loan');
-const { escapeRegex } = require('../utils');
+const { escapeRegex, startOfUtcDay, buildUpdateOps } = require('../utils');
 
-function getLoanFilter(userId, { status, q, borrowerId } = {}, now = new Date()) {
+function getLoanFilter(
+  userId,
+  { status, q, borrowerId } = {},
+  now = new Date(),
+) {
   const filter = { userId };
   if (borrowerId) {
     filter.borrowerId = borrowerId;
@@ -16,10 +20,8 @@ function getLoanFilter(userId, { status, q, borrowerId } = {}, now = new Date())
   } else if (status === 'RETURNED') {
     filter.status = 'RETURNED';
   } else if (status === 'OVERDUE') {
-    const startOfToday = new Date(now);
-    startOfToday.setHours(0, 0, 0, 0);
     filter.status = 'ACTIVE';
-    filter.dueOn = mongoose.trusted({ $lt: startOfToday });
+    filter.dueOn = mongoose.trusted({ $lt: startOfUtcDay(now) });
   }
   return filter;
 }
@@ -49,10 +51,12 @@ class LoanRepository {
     return { items, total };
   }
 
+  // Only ACTIVE loans can change; the status check is part of the filter so it
+  // stays correct even if the loan is returned between read and write.
   async update(userId, loanId, data) {
     return Loan.findOneAndUpdate(
-      { _id: loanId, userId },
-      { $set: data },
+      { _id: loanId, userId, status: 'ACTIVE' },
+      buildUpdateOps(data),
       { new: true, runValidators: true },
     )
       .populate('borrowerId', 'name')
@@ -81,11 +85,8 @@ class LoanRepository {
     }).exec();
   }
 
-  async belongsToUser(userId, loanId) {
-    return Loan.exists({ _id: loanId, userId });
-  }
-
   async getDashboardCounts(userId, startOfToday) {
+    // aggregate() does not cast ids like find() does, so convert explicitly.
     const [counts] = await Loan.aggregate([
       { $match: { userId: new mongoose.Types.ObjectId(userId) } },
       {
@@ -106,11 +107,17 @@ class LoanRepository {
               ],
             },
           },
-          returned: { $sum: { $cond: [{ $eq: ['$status', 'RETURNED'] }, 1, 0] } },
+          returned: {
+            $sum: { $cond: [{ $eq: ['$status', 'RETURNED'] }, 1, 0] },
+          },
         },
       },
     ]).exec();
-    return counts || { active: 0, overdue: 0, returned: 0 };
+    return {
+      active: counts?.active ?? 0,
+      overdue: counts?.overdue ?? 0,
+      returned: counts?.returned ?? 0,
+    };
   }
 
   async listDueSoon(userId, startOfToday, sevenDaysFromToday) {

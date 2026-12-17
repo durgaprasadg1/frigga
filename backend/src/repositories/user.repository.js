@@ -1,5 +1,7 @@
 const User = require('../models/User');
 
+const { MAX_FAILED_LOGINS, LOCK_DURATION_MS } = require('../config/security');
+
 class UserRepository {
   async create(user) {
     return User.create(user);
@@ -10,25 +12,26 @@ class UserRepository {
   }
 
   async findById(userId) {
-    return User.findById(userId).select('-passwordHash').exec();
+    return User.findById(userId).exec();
   }
 
   async findByIdForPasswordChange(userId) {
     return User.findById(userId).select('+passwordHash').exec();
   }
 
+  // $inc is atomic, so concurrent bad logins cannot lose a count. The lock is
+  // then applied with a conditional update rather than read-modify-write.
   async recordFailedLogin(userId) {
     const user = await User.findOneAndUpdate(
       { _id: userId },
       { $inc: { failedLoginAttempts: 1 } },
       { new: true },
-    )
-      .select('+passwordHash')
-      .exec();
+    ).exec();
 
-    if (user && user.failedLoginAttempts >= 5) {
-      user.lockUntil = new Date(Date.now() + 15 * 60 * 1000);
-      await user.save();
+    if (user && user.failedLoginAttempts >= MAX_FAILED_LOGINS) {
+      const lockUntil = new Date(Date.now() + LOCK_DURATION_MS);
+      await User.updateOne({ _id: userId }, { $set: { lockUntil } }).exec();
+      user.lockUntil = lockUntil;
     }
 
     return user;
@@ -46,9 +49,7 @@ class UserRepository {
       userId,
       { $set: { name } },
       { new: true, runValidators: true },
-    )
-      .select('-passwordHash')
-      .exec();
+    ).exec();
   }
 
   async updatePassword(userId, passwordHash) {

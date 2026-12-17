@@ -21,11 +21,21 @@ class UserService {
     if (!user) {
       throw new AppError(404, 'USER_NOT_FOUND', 'User was not found');
     }
-    if (!(await this.password.comparePassword(currentPassword, user.passwordHash))) {
-      throw new AppError(401, 'INVALID_CURRENT_PASSWORD', 'Current password is incorrect');
+    if (
+      !(await this.password.comparePassword(currentPassword, user.passwordHash))
+    ) {
+      throw new AppError(
+        401,
+        'INVALID_CURRENT_PASSWORD',
+        'Current password is incorrect',
+      );
     }
     if (await this.password.comparePassword(newPassword, user.passwordHash)) {
-      throw new AppError(400, 'PASSWORD_REUSE', 'New password must be different from the current password');
+      throw new AppError(
+        400,
+        'PASSWORD_REUSE',
+        'New password must be different from the current password',
+      );
     }
     await this.userRepository.updatePassword(
       userId,

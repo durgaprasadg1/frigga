@@ -9,7 +9,12 @@ module.exports = function validate(schema, target = 'body') {
         message: issue.message,
       }));
       return next(
-        new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', details),
+        new AppError(
+          400,
+          'VALIDATION_ERROR',
+          'Request validation failed',
+          details,
+        ),
       );
     }
 

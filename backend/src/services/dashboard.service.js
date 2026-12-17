@@ -1,22 +1,22 @@
+const { startOfUtcDay, addUtcDays } = require('../utils');
+
+const DUE_SOON_DAYS = 7;
+
 class DashboardService {
   constructor(loanRepository) {
     this.loanRepository = loanRepository;
   }
 
   async getSummary(userId, now = new Date()) {
-    const startOfToday = new Date(now);
-    startOfToday.setHours(0, 0, 0, 0);
-    const sevenDaysFromToday = new Date(startOfToday);
-    sevenDaysFromToday.setDate(sevenDaysFromToday.getDate() + 8);
-    sevenDaysFromToday.setMilliseconds(-1);
+    const startOfToday = startOfUtcDay(now);
+    // Inclusive window: from the start of today to the end of the 7th day ahead.
+    const endOfWindow = new Date(
+      addUtcDays(startOfToday, DUE_SOON_DAYS + 1).getTime() - 1,
+    );
 
     const [counts, dueSoon] = await Promise.all([
       this.loanRepository.getDashboardCounts(userId, startOfToday),
-      this.loanRepository.listDueSoon(
-        userId,
-        startOfToday,
-        sevenDaysFromToday,
-      ),
+      this.loanRepository.listDueSoon(userId, startOfToday, endOfWindow),
     ]);
 
     return { ...counts, dueSoon };

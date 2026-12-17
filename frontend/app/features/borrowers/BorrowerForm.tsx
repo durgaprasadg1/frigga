@@ -6,12 +6,12 @@ import { Button, Input, Modal, Textarea } from "../../components/ui";
 
 const borrowerSchema = z.object({
   name: z.string().trim().min(1, "Enter a name").max(100),
-  phone: z.string().trim().max(30).optional(),
-  email: z.union([z.literal(""), z.string().trim().email("Enter a valid email").max(254)]).optional(),
-  notes: z.string().trim().max(1000).optional(),
+  phone: z.string().trim().max(30, "Phone must be at most 30 characters"),
+  email: z.union([z.literal(""), z.string().trim().email("Enter a valid email").max(254)]),
+  notes: z.string().trim().max(1000, "Notes must be at most 1000 characters"),
 });
 
-type BorrowerFormValues = z.infer<typeof borrowerSchema>;
+export type BorrowerFormValues = z.infer<typeof borrowerSchema>;
 
 export function BorrowerForm({ borrower, onClose, onSave }: {
   borrower?: Borrower;

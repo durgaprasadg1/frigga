@@ -2,7 +2,11 @@ const { borrowerService } = require('../container');
 const { sendData } = require('../utils/responses');
 
 async function create(req, res) {
-  return sendData(res, await borrowerService.create(req.user.userId, req.body), 201);
+  return sendData(
+    res,
+    await borrowerService.create(req.user.userId, req.body),
+    201,
+  );
 }
 
 async function list(req, res) {
@@ -11,7 +15,10 @@ async function list(req, res) {
 }
 
 async function get(req, res) {
-  return sendData(res, await borrowerService.get(req.user.userId, req.params.id));
+  return sendData(
+    res,
+    await borrowerService.get(req.user.userId, req.params.id),
+  );
 }
 
 async function update(req, res) {

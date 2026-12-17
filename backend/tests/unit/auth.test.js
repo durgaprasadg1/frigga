@@ -1,7 +1,11 @@
 const jwt = require('jsonwebtoken');
 const env = require('../../src/config/env');
 const { AuthService } = require('../../src/services/auth.service');
-const { hashPassword, comparePassword, COST } = require('../../src/utils/password');
+const {
+  hashPassword,
+  comparePassword,
+  COST,
+} = require('../../src/utils/password');
 const { verifyToken, TOKEN_TTL_SECONDS } = require('../../src/utils/token');
 
 describe('password utilities', () => {
@@ -58,5 +62,44 @@ describe('authentication lockout', () => {
       service.login({ email: user.email, password: 'wrong-password' }),
     ).rejects.toMatchObject({ statusCode: 423, code: 'ACCOUNT_LOCKED' });
     expect(userRepository.recordFailedLogin).toHaveBeenCalledTimes(5);
+  });
+});
+
+describe('login hardening', () => {
+  test('still spends a password comparison when the email is unknown', async () => {
+    const userRepository = { findByEmail: jest.fn().mockResolvedValue(null) };
+    const password = { comparePassword: jest.fn().mockResolvedValue(false) };
+    const service = new AuthService(userRepository, password);
+
+    await expect(
+      service.login({ email: 'nobody@example.com', password: 'whatever1' }),
+    ).rejects.toMatchObject({ statusCode: 401, code: 'INVALID_CREDENTIALS' });
+    expect(password.comparePassword).toHaveBeenCalledTimes(1);
+  });
+
+  test('resets the failure counter once an old lock has expired', async () => {
+    const user = {
+      _id: 'user-id',
+      email: 'person@example.com',
+      name: 'Person',
+      passwordHash: 'stored-hash',
+      failedLoginAttempts: 5,
+      lockUntil: new Date(Date.now() - 1000),
+    };
+    const userRepository = {
+      findByEmail: jest.fn().mockResolvedValue(user),
+      resetFailedLogins: jest.fn().mockResolvedValue(undefined),
+    };
+    const password = { comparePassword: jest.fn().mockResolvedValue(true) };
+    const token = { signToken: jest.fn().mockReturnValue('signed') };
+    const service = new AuthService(userRepository, password, token);
+
+    const result = await service.login({
+      email: user.email,
+      password: 'Correct123',
+    });
+
+    expect(result.token).toBe('signed');
+    expect(userRepository.resetFailedLogins).toHaveBeenCalledWith('user-id');
   });
 });

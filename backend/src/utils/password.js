@@ -1,6 +1,6 @@
 const bcrypt = require('bcryptjs');
 
-const COST = 12;
+const { BCRYPT_COST: COST } = require('../config/security');
 
 function hashPassword(password) {
   return bcrypt.hash(password, COST);

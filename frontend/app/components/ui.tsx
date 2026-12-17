@@ -5,6 +5,7 @@ import {
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
   useEffect,
+  useId,
   useRef,
 } from "react";
 import { X } from "lucide-react";
@@ -13,8 +14,9 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "primary" | "secondary" | "danger" | "ghost";
 };
 
-export function Button({ variant = "primary", className = "", ...props }: ButtonProps) {
-  return <button className={`button button-${variant} ${className}`} {...props} />;
+export function Button({ variant = "primary", className = "", type = "button", ...props }: ButtonProps) {
+  // Default to type="button" so a stray button inside a <form> never submits it.
+  return <button type={type} className={`button button-${variant} ${className}`} {...props} />;
 }
 
 type FieldProps = { label: string; error?: string; id: string };
@@ -51,26 +53,39 @@ export function Select({ label, error, id, children, ...props }: FieldProps & Se
 
 export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  // Keep the latest callback in a ref so the dialog is opened exactly once,
+  // even when the parent passes a new function on every render.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     dialog.showModal();
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    dialog.addEventListener("keydown", handleKeyDown);
     return () => {
-      dialog.removeEventListener("keydown", handleKeyDown);
       if (dialog.open) dialog.close();
     };
-  }, [onClose]);
+  }, []);
 
   return (
-    <dialog className="modal" ref={dialogRef} aria-labelledby="modal-title" onClick={(event) => {
-      if (event.target === dialogRef.current) onClose();
-    }}>
+    <dialog
+      className="modal"
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      // The native "cancel" event fires on Escape; let React state own the close.
+      onCancel={(event) => {
+        event.preventDefault();
+        onCloseRef.current();
+      }}
+      onClick={(event) => {
+        if (event.target === dialogRef.current) onCloseRef.current();
+      }}
+    >
       <header className="modal-header">
-        <h2 id="modal-title">{title}</h2>
+        <h2 id={titleId}>{title}</h2>
         <Button type="button" variant="ghost" aria-label="Close dialog" onClick={onClose}><X size={18} /></Button>
       </header>
       {children}

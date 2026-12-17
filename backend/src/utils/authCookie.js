@@ -23,4 +23,9 @@ function clearAuthCookie(res) {
   res.clearCookie(COOKIE_NAME, cookieOptions());
 }
 
-module.exports = { COOKIE_NAME, COOKIE_MAX_AGE_MS, setAuthCookie, clearAuthCookie };
+module.exports = {
+  COOKIE_NAME,
+  COOKIE_MAX_AGE_MS,
+  setAuthCookie,
+  clearAuthCookie,
+};
