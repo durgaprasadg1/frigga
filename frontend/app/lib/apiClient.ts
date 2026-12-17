@@ -17,11 +17,11 @@ apiClient.interceptors.response.use(
           ? error.response.data.error.message
           : "The request could not be completed.";
 
-      if (
-        status === 401 &&
-        error.config?.url !== "/auth/me" &&
-        typeof window !== "undefined"
-      ) {
+      if (status === 401 && error.config?.url === "/auth/me") {
+        return Promise.reject(error);
+      }
+
+      if (status === 401 && typeof window !== "undefined") {
         if (window.location.pathname !== "/login" && window.location.pathname !== "/register") {
           notify.warning("Your session has expired. Please sign in again.");
           window.location.assign("/login");

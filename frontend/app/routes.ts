@@ -12,4 +12,5 @@ export default [
     route("borrowers", "routes/borrowers.tsx"),
     route("profile", "routes/profile.tsx"),
   ]),
+  route("*", "routes/not-found.tsx"),
 ] satisfies RouteConfig;
