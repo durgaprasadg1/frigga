@@ -3,6 +3,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 const pinoHttp = require('pino-http');
 const { rateLimit } = require('express-rate-limit');
+const cookieParser = require('cookie-parser');
 const env = require('./config/env');
 const logger = require('./logger');
 const { pingDatabase } = require('./config/db');
@@ -12,6 +13,7 @@ const { sendData, sendError } = require('./utils/responses');
 const sanitize = require('./middlewares/sanitize');
 const notFound = require('./middlewares/notFound');
 const errorHandler = require('./middlewares/errorHandler');
+const apiRoutes = require('./routes');
 
 const app = express();
 
@@ -38,6 +40,7 @@ app.use(
   }),
 );
 app.use(express.json({ limit: '10kb' }));
+app.use(cookieParser());
 app.use(sanitize);
 app.use(pinoHttp({ logger, autoLogging: env.NODE_ENV !== 'test' }));
 
@@ -53,6 +56,7 @@ app.get(
   }),
 );
 
+app.use('/api/v1', apiRoutes);
 app.use(notFound);
 app.use(errorHandler);
 
