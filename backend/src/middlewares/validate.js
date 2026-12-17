@@ -1,8 +1,8 @@
 const AppError = require('../utils/AppError');
 
-module.exports = function validate(schema) {
+module.exports = function validate(schema, target = 'body') {
   return function validateRequest(req, res, next) {
-    const result = schema.safeParse(req.body);
+    const result = schema.safeParse(req[target]);
     if (!result.success) {
       const details = result.error.issues.map((issue) => ({
         path: issue.path.join('.'),
@@ -13,7 +13,7 @@ module.exports = function validate(schema) {
       );
     }
 
-    req.body = result.data;
+    req[target] = result.data;
     return next();
   };
 };
