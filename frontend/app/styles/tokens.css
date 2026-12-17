@@ -1,0 +1,23 @@
+:root {
+  color-scheme: light;
+  --ink: #09251c;
+  --accent: #a55704;
+  --sand: #f3d2af;
+  --cream: #f8eadc;
+  --page: #fdfcfa;
+  --active-fill: #dce9f7;
+  --active-text: #1f4e79;
+  --returned-fill: #ddeedd;
+  --returned-text: #1e5b34;
+  --overdue-fill: #f6dada;
+  --overdue-text: #8a2c2c;
+  --warning-fill: #fbf0c9;
+  --warning-text: #6b5200;
+  --clothing-fill: #f8dde6;
+  --clothing-text: #8a2f52;
+  --gadget-fill: #ddf0fa;
+  --gadget-text: #1b5a7a;
+  font-family: "Segoe UI", Helvetica, Arial, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
