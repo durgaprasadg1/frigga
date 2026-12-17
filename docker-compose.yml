@@ -1,0 +1,23 @@
+services:
+  mongo:
+    image: mongo:7.0
+    container_name: lendbook-mongo
+    restart: unless-stopped
+    command: ["--auth"]
+    ports:
+      - "127.0.0.1:27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+      APP_DB_USER: ${MONGO_APP_USER}
+      APP_DB_PASSWORD: ${MONGO_APP_PASSWORD}
+    volumes:
+      - lendbook-data:/data/db
+      - ./docker/mongo-init.sh:/docker-entrypoint-initdb.d/mongo-init.sh:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+volumes:
+  lendbook-data:
